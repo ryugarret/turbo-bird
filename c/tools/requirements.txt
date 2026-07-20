@@ -1,0 +1,13 @@
+# Host-side tooling ONLY — the turbo-bird engine (c/moe.c, c/glm.c) is pure C and needs
+# NONE of this. These packages are used only to (1) convert HuggingFace weights into the
+# int-N streaming container and (2) build the transformers oracle for token-exact validation.
+# Running inference on an already-converted model requires only a C compiler + OpenMP.
+#
+#   pip install -r c/tools/requirements.txt
+#
+# Used by: convert_moe.py, make_ref.py, validate.sh (and upstream convert_olmoe.py, etc.)
+
+torch>=2.1            # reference forward pass + quantization math (CPU wheel is fine)
+transformers>=4.45    # Mixtral and OLMoE model classes for the oracle
+safetensors>=0.4      # read/write the weight containers
+huggingface_hub>=0.23 # optional: --repo downloads for convert_moe.py / make_ref.py

@@ -40,6 +40,27 @@ GQA-family model is normally **one registry entry + a token-exact check**, not a
 
 See [`docs/multi-arch.md`](docs/multi-arch.md) for the full design, the GLM↔Mixtral mapping, and the roadmap.
 
+## Dependencies — read this before "pip install"
+
+**The engine is pure C with zero runtime dependencies.** Running inference on an
+already-converted model needs only a C compiler + OpenMP — no Python, no libraries. Python
+(torch/transformers) is used **only** by host-side, one-time tooling, exactly as in upstream
+colibrì ("*the engine at runtime is pure C — python is only used by the one-time converter*").
+
+| plane | what it does | needs |
+|---|---|---|
+| **Run the engine** | inference / benchmark on a converted model | **C only** — compiler + OpenMP, zero deps |
+| **Convert weights** | HF checkpoint → int-N streaming container (once, offline) | Python: `torch`, `safetensors` |
+| **Validate** | build the oracle, check token-exact | Python: `torch`, `transformers` |
+
+The Python tooling and its `requirements.txt` live in [`c/tools/`](c/tools/) — installing it does
+**not** add any dependency to the engine binary. If you already have a converted `*_i4/` container,
+`./moe …` runs with nothing installed but a C toolchain.
+
+```bash
+pip install -r c/tools/requirements.txt      # host tooling only (convert + validate); NOT the engine
+```
+
 ## Quickstart
 
 ### Build
@@ -56,7 +77,7 @@ laptop in seconds and is how you confirm the engine's maths (GQA, routing, RoPE,
 
 ```bash
 cd c
-pip install torch transformers safetensors           # oracle deps (host only; runtime stays pure C)
+pip install -r tools/requirements.txt                 # host tooling only (see Dependencies above)
 ./tools/validate.sh mixtral                           # or: ./tools/validate.sh olmoe
 ```
 
