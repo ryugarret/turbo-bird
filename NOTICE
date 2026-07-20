@@ -1,0 +1,21 @@
+turbo-bird
+Copyright 2026 turbo-bird contributors
+
+This product is a fork of and includes software developed for the
+"colibrì" project:
+
+    colibrì — tiny engine, immense model
+    https://github.com/JustVugg/colibri
+    Copyright the colibrì authors (JustVugg and contributors)
+    Licensed under the Apache License, Version 2.0
+
+Forked from upstream commit 72874f38a215803ee18b273deb08afe302d81cc2.
+
+This fork extends colibrì from a single-model (GLM-5.2) runtime into a
+config-driven, multi-family Mixture-of-Experts engine intended for local
+experimentation and speed benchmarking across MoE model families. Changes
+made in this fork are documented in CHANGELOG and docs/multi-arch.md.
+
+Per the Apache License 2.0 (Section 4), the original copyright, license, and
+NOTICE are retained above, and the modifications introduced by this fork are
+stated here and in the referenced documents.
