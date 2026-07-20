@@ -448,16 +448,21 @@ static void generate(Model *m, const int *prompt, int np, int n_new, int *out) {
     }
 }
 
-/* teacher-forced NLL loss-meter (PPL=1), identical to olmoe.c */
-static int tf_nll(Model *m, const int *full, int nfull, int np, double *nll_out) {
+/* teacher-forced NLL loss-meter (PPL=1). Also reports greedy agreement: at each teacher-forced
+   step the engine's argmax is compared to the reference continuation token (full[i]). For a greedy
+   oracle a correct forward agrees on every position — the strong per-step correctness signal, free
+   of decode drift. *match_out receives the agreement count. */
+static int tf_nll(Model *m, const int *full, int nfull, int np, double *nll_out, int *match_out) {
     Cfg *c = &m->c;
     kv_alloc(m, nfull);
-    double nll = 0; int scored = 0;
+    double nll = 0; int scored = 0, match = 0;
     float *logit = step(m, full, np, 0);
     for (int i = np; i < nfull; i++) {
-        float mx = logit[0]; for (int v = 1; v < c->vocab; v++) if (logit[v] > mx) mx = logit[v];
+        float mx = logit[0]; int am = 0;
+        for (int v = 1; v < c->vocab; v++) if (logit[v] > mx) { mx = logit[v]; am = v; }
         double Z = 0; for (int v = 0; v < c->vocab; v++) Z += exp((double)logit[v] - mx);
         nll += -((double)logit[full[i]] - mx - log(Z));
+        if (am == full[i]) match++;
         scored++;
         free(logit); logit = NULL;
         if (i == nfull - 1) break;
@@ -465,6 +470,7 @@ static int tf_nll(Model *m, const int *full, int nfull, int np, double *nll_out)
     }
     if (logit) free(logit);
     *nll_out = nll / scored;
+    if (match_out) *match_out = match;
     return scored;
 }
 
@@ -525,10 +531,11 @@ int main(int argc, char **argv) {
     printf("resident weights loaded in %.1fs | RSS after load: %.2f GB\n", m.dense_load_s, rss_gb());
 
     if (getenv("PPL") && atoi(getenv("PPL")) == 1) {
-        double nll; double t = now_s();
-        int scored = tf_nll(&m, full, nfull, np, &nll);
+        double nll; int match; double t = now_s();
+        int scored = tf_nll(&m, full, nfull, np, &nll, &match);
         double dt = now_s() - t;
         double tot = m.hits + m.miss;
+        printf("TF greedy agreement vs reference: %d/%d\n", match, scored);
         printf("TF-NLL: %.4f nats/token over %d tokens  |  ppl = %.2f\n", nll, scored, exp(nll));
         printf("Expert cache hit rate: %.1f%%  (hit=%llu miss=%llu)\n", tot?100.0*m.hits/tot:0.0,
                (unsigned long long)m.hits, (unsigned long long)m.miss);

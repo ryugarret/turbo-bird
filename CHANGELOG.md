@@ -37,6 +37,28 @@ per-model token-exact validation. First non-GLM target: **Mixtral**.
 ### Unchanged
 - `c/glm.c` (GLM-5.2 MLA/DSA/MTP engine) is untouched; GLM behaviour is unaffected.
 
+## Fork: turbo-bird — README, cleanup & validation harness
+
+### Changed
+- `README.md` rewritten as turbo-bird's own project page (config-driven multi-family MoE engine,
+  two-engine design, quickstart, add-a-family guide) with clear upstream attribution — no longer a
+  banner on colibrì's README.
+- `c/moe.c`: in PPL mode, also report **teacher-forcing greedy agreement** vs the reference
+  continuation (the strong per-step forward-correctness signal).
+
+### Added
+- `c/tools/make_ref.py` — transformers oracle → `ref_<arch>.json`. Builds a **tiny random** model
+  (any laptop) or loads a real checkpoint; round-trips expert weights through the same int-N
+  quantization the engine uses, so the reference is token-exact against the int-N model.
+- `c/tools/validate.sh` — one-command harness: build → tiny oracle → convert → run → PASS/FAIL
+  verdict (greedy match, teacher-forcing agreement, engine-vs-reference ppl).
+- `docs/validation.md` — how to validate on your machine (tiny + real), what the numbers mean,
+  known limitations.
+
+### Removed (minimal prune — upstream branding/CI only)
+- `README.zh-TW.md`, `assets/colibri*.svg`, `.github/workflows/{ci,check,release}.yml`.
+- Kept: both engines, all runtime headers, `web/`, `desktop/`, `docs/`, and all upstream tooling.
+
 ## [1.0.0] — 2026-07-19
 
 First tagged release. The engine has been running in production since late June
