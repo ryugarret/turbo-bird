@@ -269,6 +269,11 @@ cuda-bench: backend_cuda.cu backend_cuda.h tests/bench_tensor_core.cu
 olmoe$(EXE): olmoe.c st.h json.h compat.h
 	$(CC) $(CFLAGS) olmoe.c -o olmoe$(EXE) $(LDFLAGS)
 
+# Generic config-driven GQA+softmax MoE engine (turbo-bird fork): OLMoE, Mixtral, …
+# arch selected from config.json model_type (COLI_ARCH overrides). See docs/multi-arch.md.
+moe$(EXE): moe.c arch.h st.h json.h compat.h
+	$(CC) $(CFLAGS) moe.c -o moe$(EXE) $(LDFLAGS)
+
 # Use a baseline that matches the compiler target. macOS already targets a
 # portable baseline when ARCH is empty; forcing the x86 value there breaks
 # Apple Silicon. Unknown targets use native rather than an invalid x86 flag.

@@ -40,6 +40,7 @@ typedef struct {
     const char *mla_kv_a, *mla_kv_a_ln, *mla_kv_b;
     /* attention — GQA/MHA set (NULL for MLA) */
     const char *attn_q, *attn_k, *attn_v;
+    const char *attn_qn, *attn_kn; /* optional GQA QK-norm (OLMoE has it; Mixtral does not) — NULL = none */
     /* attention — common */
     const char *attn_o;       /* "self_attn.o_proj.weight" */
     /* routing */
@@ -122,6 +123,25 @@ static const Arch ARCH_REGISTRY[] = {
     .keys={ .n_experts="num_local_experts", .experts_per_tok="num_experts_per_tok",
             .expert_inter="intermediate_size", .n_kv_heads="num_key_value_heads", .rope_theta="rope_theta" },
   },
+  { /* OLMoE (allenai) — upstream already ships a standalone engine (olmoe.c). Registered here
+       so the generic GQA-MoE engine can drive it too: GQA + softmax top-k, QK-norm, no shared. */
+    .name="olmoe", .model_type="olmoe",
+    .attn=ATTN_GQA, .route=ROUTE_SOFTMAX, .act=ACT_SWIGLU,
+    .grouped_route=0, .norm_topk=1,
+    .has_shared=0, .has_dsa=0, .has_mtp=0,
+    .names={
+      .embed="model.embed_tokens.weight", .lm_head="lm_head.weight", .final_norm="model.norm.weight",
+      .input_ln="input_layernorm.weight", .post_ln="post_attention_layernorm.weight",
+      .attn_q="self_attn.q_proj.weight", .attn_k="self_attn.k_proj.weight",
+      .attn_v="self_attn.v_proj.weight", .attn_o="self_attn.o_proj.weight",
+      .attn_qn="self_attn.q_norm.weight", .attn_kn="self_attn.k_norm.weight",
+      .router="mlp.gate.weight", .router_bias=0,
+      .expert_gate="mlp.experts.%d.gate_proj.weight", .expert_up="mlp.experts.%d.up_proj.weight",
+      .expert_down="mlp.experts.%d.down_proj.weight",
+    },
+    .keys={ .n_experts="num_experts", .experts_per_tok="num_experts_per_tok",
+            .expert_inter="intermediate_size", .n_kv_heads="num_key_value_heads", .rope_theta="rope_theta" },
+  },
 };
 #define ARCH_COUNT ((int)(sizeof(ARCH_REGISTRY)/sizeof(ARCH_REGISTRY[0])))
 
@@ -158,13 +178,19 @@ int main(void){
     int fail=0;
     const Arch *glm = arch_detect("glm_moe_dsa", 0);
     const Arch *mix = arch_detect("MixtralForCausalLM", 0);   /* case-insensitive substring */
+    const Arch *olm = arch_detect("OlmoeForCausalLM", 0);     /* case-insensitive substring */
     const Arch *qwn = arch_detect("qwen3_moe", 0);            /* not registered yet -> NULL */
     const Arch *ovr = arch_detect("glm_moe_dsa", "mixtral");  /* override wins */
 
     if(!glm || strcmp(glm->name,"glm_moe_dsa")){ printf("FAIL: glm detect\n"); fail=1; }
     if(!mix || strcmp(mix->name,"mixtral")){ printf("FAIL: mixtral detect\n"); fail=1; }
+    if(!olm || strcmp(olm->name,"olmoe")){ printf("FAIL: olmoe detect\n"); fail=1; }
     if(qwn){ printf("FAIL: qwen should be unknown\n"); fail=1; }
     if(!ovr || strcmp(ovr->name,"mixtral")){ printf("FAIL: override\n"); fail=1; }
+
+    /* QK-norm distinguishes the two GQA archs: OLMoE has it, Mixtral does not */
+    if(olm && !olm->names.attn_qn){ printf("FAIL: olmoe should have qk-norm\n"); fail=1; }
+    if(mix && mix->names.attn_qn){ printf("FAIL: mixtral should have no qk-norm\n"); fail=1; }
 
     /* invariants that the forward will rely on */
     if(glm){

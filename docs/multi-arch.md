@@ -85,18 +85,42 @@ fixed prompt set and a list of models, emits a comparable table per model:
 - `ref_*.json` teacher-forcing stays the **fidelity gate**: a model is not "green" until it
   matches its `transformers` oracle on a short forced sequence.
 
+## The two engines
+
+Upstream already ships a **second, standalone engine** (`c/olmoe.c`, ~490 lines) for OLMoE —
+so the fork follows that grain rather than folding GQA into the 6.6k-line `glm.c`:
+
+- **`c/glm.c`** — the specialised MLA family (GLM-5.2 today; DeepSeek later): MLA, DSA, MTP,
+  shared experts, grouped routing. Left untouched.
+- **`c/moe.c`** — a new **generic, config-driven GQA + softmax-routed MoE engine** derived
+  from the validated `olmoe.c`, driven by `arch.h`. One engine for OLMoE, Mixtral, and (next)
+  Qwen3-MoE. Generalises `olmoe.c` with: true GQA (`n_kv_heads < n_heads`), optional QK-norm,
+  and descriptor-supplied tensor names / config-key aliases. The validated core maths
+  (attention, softmax top-k routing, SwiGLU, int8 expert streaming, the `ref.json` token-exact
+  check and the PPL loss-meter) are kept byte-for-byte.
+
+`c/tools/convert_moe.py` converts either family's HF checkpoint into the int-N container the
+generic engine streams, selecting the expert-name scheme by `--arch`/`model_type`.
+
 ## Roadmap
 
-- **Phase 0 — Fork** ✅ colibrì imported into `turbo-bird` with Apache-2.0 attribution
-  (`NOTICE`); GLM baseline intact.
-- **Phase 1 — Descriptor** 🔜 `c/arch.h` (this commit adds the header + registry for GLM +
-  Mixtral) → route the hard-wired GLM assumptions in `glm.c` through it; **GLM stays
-  token-exact** (non-regression guard).
-- **Phase 2 — GQA + generic converter** bring up a **tiny** MoE end-to-end first (smoke
-  test), validate token-exact vs transformers.
-- **Phase 3 — Mixtral** `block_sparse_moe` name map, softmax top-2 routing, no shared;
-  token-exact gate on Mixtral-8x7B (or a small proxy). Then Qwen3-MoE / GPT-OSS reuse GQA.
+- **Phase 0 — Fork** ✅ colibrì imported into `turbo-bird` with Apache-2.0 attribution (`NOTICE`).
+- **Phase 1 — Descriptor** ✅ `c/arch.h` — registry for GLM, Mixtral, OLMoE (attention/routing
+  axes, tensor-name templates, config-key aliases) with a passing standalone self-test.
+- **Phase 2 — Generic GQA engine** ✅ `c/moe.c` built on the validated `olmoe.c` core; compiles
+  clean (`-Wall -Wextra`) and is **smoke-tested end-to-end** on tiny synthetic snapshots:
+  a GQA Mixtral toy (2 q-heads → 1 kv-head, softmax top-2, no QK-norm) and an MHA OLMoE toy
+  (QK-norm, `num_experts` alias) both run through the full attention + expert-streaming path;
+  the arch guard cleanly rejects an MLA arch (`COLI_ARCH=glm_moe_dsa`). `convert_moe.py` added.
+- **Phase 3 — Mixtral fidelity gate** 🔜 run real Mixtral-8x7B weights (converted via
+  `convert_moe.py`) and validate **token-exact** against a `transformers` oracle → `ref_mixtral.json`.
+  This is the step that certifies correctness; it needs the weights + a GPU/large-RAM box.
+  Then Qwen3-MoE / GPT-OSS reuse the same engine with new registry entries.
 - **Phase 4 — `coli bench`** matrix runner + results table on the target hardware.
+
+> **Verified so far:** the engine and descriptor compile and *run* (no crashes, finite logits)
+> across GQA and MHA toy models. **Not yet verified:** token-exact correctness on real weights —
+> that is Phase 3 and deliberately gated on a `transformers` oracle, per the fidelity principle.
 
 ## Fitting a small local box
 

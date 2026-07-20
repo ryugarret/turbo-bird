@@ -12,11 +12,30 @@ per-model token-exact validation. First non-GLM target: **Mixtral**.
 
 ### Added
 - `NOTICE` — Apache-2.0 attribution to upstream colibrì.
-- `docs/multi-arch.md` — multi-architecture design, GLM↔Mixtral mapping, and roadmap.
-- `c/arch.h` — architecture descriptor + registry (GLM-5.2, Mixtral): per-family
-  attention/routing axes, tensor-name templates, and config-key aliases, with a
-  standalone self-test (`cc -DARCH_SELFTEST -x c arch.h`). Not yet wired into the
-  forward — Phase 1 scaffolding; GLM behaviour is unchanged.
+- `docs/multi-arch.md` — multi-architecture design, GLM↔Mixtral mapping, roadmap.
+- `c/arch.h` — architecture descriptor + registry (GLM-5.2, Mixtral, OLMoE): per-family
+  attention/routing axes, tensor-name templates, and config-key aliases, with a passing
+  standalone self-test (`cc -DARCH_SELFTEST -x c arch.h`).
+- `c/moe.c` — generic, config-driven **GQA + softmax-routed MoE engine**, derived from the
+  validated upstream `olmoe.c` and driven by `arch.h`. One engine for OLMoE, Mixtral, and
+  (next) Qwen3-MoE. Generalises `olmoe.c` with true GQA (`n_kv_heads < n_heads`), optional
+  QK-norm, and descriptor-supplied tensor names / config-key aliases; the validated core
+  maths (attention, softmax top-k routing, SwiGLU, int8 expert streaming, `ref.json`
+  token-exact check, PPL meter) are kept byte-for-byte. `make moe` target added.
+- `c/tools/convert_moe.py` — HF→int-N container converter for the generic engine, selecting
+  the expert-name scheme by `--arch`/`model_type` (supersedes `convert_olmoe.py`).
+
+### Verified
+- `arch.h` self-test passes (3 archs).
+- `moe.c` compiles clean (`-Wall -Wextra`) and runs end-to-end on synthetic toy snapshots:
+  a GQA Mixtral toy (2 q-heads → 1 kv-head, softmax top-2, no QK-norm) and an MHA OLMoE toy
+  (QK-norm, `num_experts` alias) both exercise the full attention + expert-streaming path;
+  the arch guard rejects an MLA arch (`COLI_ARCH=glm_moe_dsa`).
+- **Pending (Phase 3):** token-exact validation on real Mixtral weights vs a `transformers`
+  oracle — the correctness gate, deliberately not claimed until measured.
+
+### Unchanged
+- `c/glm.c` (GLM-5.2 MLA/DSA/MTP engine) is untouched; GLM behaviour is unaffected.
 
 ## [1.0.0] — 2026-07-19
 
